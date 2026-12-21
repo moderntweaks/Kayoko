@@ -12,7 +12,7 @@ What this fork changes:
 - The history panel lives in a window of its own: iOS 27's SpringBoard has no status bar window to put it in.
 - History, Copy and Paste show on the number keyboard of iOS 27 (the keyboard plane is now called `first-alternate`), and choosing a prediction-bar suggestion is followed on iOS 27 too.
 - Paste goes only to a focused text field of the app in front, so the panel no longer pastes into Spotlight by itself.
-- libSandy is optional; the history is kept in `/var/mobile/Library/codes.aurora.kayoko/` on rootless devices.
+- libSandy is optional; the history is kept in `/var/mobile/Library/codes.aurora.kayoko/` on rootless and RootHide devices.
 - RootHide builds use the iOS 16.5 SDK too (`Makefile`).
 
 The license is the original's. Report problems with this build at https://github.com/moderntweaks/Kayoko/issues, not to the original authors.
