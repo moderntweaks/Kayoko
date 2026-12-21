@@ -41,6 +41,20 @@
 /**
  * Pulls new changes from the pasteboard.
  */
+static NSString *originatorBundleIdentifier(UIPasteboard *pasteboard) {
+    // The app the copied item came from. The pasteboard knows it (iOS 15 and later); before,
+    // the app in front, which SpringBoard knows.
+    if ([pasteboard respondsToSelector:@selector(_originatorBundleID)]) {
+        NSString *identifier = [pasteboard performSelector:@selector(_originatorBundleID)];
+        if ([identifier length]) return identifier;
+    }
+    UIApplication* application = [UIApplication sharedApplication];
+    if ([application respondsToSelector:@selector(_accessibilityFrontMostApplication)]) {
+        return [[application _accessibilityFrontMostApplication] bundleIdentifier];
+    }
+    return nil;
+}
+
 - (void)pullPasteboardChanges {
     // Return if the pasteboard is empty.
     if ([_pasteboard changeCount] == _lastChangeCount || (![_pasteboard hasStrings] && ![_pasteboard hasImages])) {
@@ -57,8 +71,8 @@
                 @autoreleasepool {
                     // The core only runs on the SpringBoard process, thus we can't use mainbundle to get the process' bundle identifier.
                     // However, we can get it by using UIApplication/SpringBoard front-most-application.
-                    SBApplication* frontMostApplication = [[UIApplication sharedApplication] _accessibilityFrontMostApplication];
-                    PasteboardItem* item = [[PasteboardItem alloc] initWithBundleIdentifier:[frontMostApplication bundleIdentifier] andContent:string withImageNamed:nil];
+                    NSString* frontMostBundleIdentifier_ = originatorBundleIdentifier(_pasteboard);
+                    PasteboardItem* item = [[PasteboardItem alloc] initWithBundleIdentifier:frontMostBundleIdentifier_ andContent:string withImageNamed:nil];
                     [self addPasteboardItem:item toHistoryWithKey:kHistoryKeyHistory];
                 }
             }
@@ -82,8 +96,8 @@
                 }
 
                 // See the above loop.
-                SBApplication* frontMostApplication = [[UIApplication sharedApplication] _accessibilityFrontMostApplication];
-                PasteboardItem* item = [[PasteboardItem alloc] initWithBundleIdentifier:[frontMostApplication bundleIdentifier] andContent:imageName withImageNamed:imageName];
+                NSString* frontMostBundleIdentifier_ = originatorBundleIdentifier(_pasteboard);
+                PasteboardItem* item = [[PasteboardItem alloc] initWithBundleIdentifier:frontMostBundleIdentifier_ andContent:imageName withImageNamed:imageName];
                 [self addPasteboardItem:item toHistoryWithKey:kHistoryKeyHistory];
             }
         }

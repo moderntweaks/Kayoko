@@ -1,9 +1,13 @@
 Package: codes.aurora.kayoko
 Name: Kayoko
-Version: 2.0
+Version: 2.0+mt1
 Architecture: iphoneos-arm
 Description: Clipboard manager for iOS.
-Maintainer: Alexandra Aurora Göttlicher
+Maintainer: Modern Tweaks
 Author: Alexandra Aurora Göttlicher
 Section: Tweaks
-Depends: firmware (>= 14.0), firmware (<< 16), mobilesubstrate, preferenceloader, com.opa334.libsandy
+Depends: firmware (>= 15.0), mobilesubstrate, preferenceloader
+Homepage: https://mtweak.dev/tweaks/kayoko/
+Depiction: https://mtweak.dev/tweaks/kayoko/
+SileoDepiction: https://mtweak.dev/tweaks/kayoko/sileo.json
+Icon: https://mtweak.dev/tweaks/kayoko/icon.png

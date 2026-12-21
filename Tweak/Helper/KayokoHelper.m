@@ -7,7 +7,7 @@
 
 #import "KayokoHelper.h"
 #import <substrate.h>
-#import <libSandy.h>
+#import <dlfcn.h>
 #import "../../Manager/PasteboardManager.h"
 #import "../../Manager/PasteboardItem.h"
 #import "../../Preferences/NotificationKeys.h"
@@ -77,8 +77,29 @@ static TIAutocorrectionList* createAutocorrectionList() {
  * @param predictionView The prediction bar on which the item was selected.
  * @param candidate The item that was selected.
  */
+static BOOL handleCandidate(TIZephyrCandidate* candidate);
+
 static void (* orig_UIPredictionViewController_predictionView_didSelectCandidate)(UIPredictionViewController* self, SEL _cmd, TUIPredictionView* predictionView, TIZephyrCandidate* candidate);
 static void override_UIPredictionViewController_predictionView_didSelectCandidate(UIPredictionViewController* self, SEL _cmd, TUIPredictionView* predictionView, TIZephyrCandidate* candidate) {
+    if (!handleCandidate(candidate)) {
+        orig_UIPredictionViewController_predictionView_didSelectCandidate(self, _cmd, predictionView, candidate);
+    }
+}
+
+/**
+ * The same since iOS 26, where the prediction bar is hosted and its selection comes here.
+ */
+static void (* orig_UIPredictionViewController_hostedPredictionViewDidSelectCandidate_authenticationMessage)(UIPredictionViewController* self, SEL _cmd, TIZephyrCandidate* candidate, id authenticationMessage);
+static void override_UIPredictionViewController_hostedPredictionViewDidSelectCandidate_authenticationMessage(UIPredictionViewController* self, SEL _cmd, TIZephyrCandidate* candidate, id authenticationMessage) {
+    if (!handleCandidate(candidate)) {
+        orig_UIPredictionViewController_hostedPredictionViewDidSelectCandidate_authenticationMessage(self, _cmd, candidate, authenticationMessage);
+    }
+}
+
+/**
+ * Acts on one of Kayoko's items. Returns NO for any other item.
+ */
+static BOOL handleCandidate(TIZephyrCandidate* candidate) {
     if ([candidate respondsToSelector:@selector(fromBundleId)] && [[candidate fromBundleId] isEqualToString:@"codes.aurora.kayoko"]) {
         if ([[candidate label] isEqualToString:@"History"]) {
             CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), (CFStringRef)kNotificationKeyCoreShow, nil, nil, YES);
@@ -103,9 +124,9 @@ static void override_UIPredictionViewController_predictionView_didSelectCandidat
         } else if ([[candidate label] isEqualToString:@"Paste"]) {
             paste();
         }
-    } else {
-        orig_UIPredictionViewController_predictionView_didSelectCandidate(self, _cmd, predictionView, candidate);
+        return YES;
     }
+    return NO;
 }
 
 /**
@@ -131,7 +152,9 @@ static void (* orig_UIKeyboardLayoutStar_setKeyplaneName)(UIKeyboardLayoutStar* 
 static void override_UIKeyboardLayoutStar_setKeyplaneName(UIKeyboardLayoutStar* self, SEL _cmd, NSString* name) {
     orig_UIKeyboardLayoutStar_setKeyplaneName(self, _cmd, name);
 
-    shouldShowCustomSuggestions = [name isEqualToString:@"numbers-and-punctuation"] || [name isEqualToString:@"numbers-and-punctuation-alternate"];
+    // The keyboard of numbers and punctuation: "numbers-and-punctuation" (and its "-alternate")
+    // before iOS 26, "first-alternate" (and "second-alternate") since.
+    shouldShowCustomSuggestions = [name hasPrefix:@"numbers-and-punctuation"] || [name isEqualToString:@"first-alternate"] || [name isEqualToString:@"second-alternate"];
 
     if (@available(iOS 15.0, *)) {
         [[[objc_getClass("UIKeyboardImpl") activeInstance] autocorrectionController] setAutocorrectionList:nil];
@@ -232,11 +255,30 @@ static void paste() {
         return;
     }
 
+    // Only the app in front that is editing text pastes: every process with the helper hears the
+    // notification, and since iOS 16 reading the pasteboard has iOS ask the user.
+    UIApplication* application = [UIApplication sharedApplication];
+    if ([application applicationState] != UIApplicationStateActive) {
+        return;
+    }
+    UIWindow* keyWindow = nil;
+    for (UIScene* scene in [application connectedScenes]) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+        for (UIWindow* window in [(UIWindowScene *)scene windows]) {
+            if ([window isKeyWindow]) keyWindow = window;
+        }
+    }
+    id responder = [keyWindow respondsToSelector:@selector(firstResponder)] ? [keyWindow performSelector:@selector(firstResponder)] : nil;
+    if (![responder conformsToProtocol:@protocol(UITextInput)]) {
+        return;
+    }
+
     UIPasteboard* pasteboard = [UIPasteboard generalPasteboard];
 
     // Get the latest copied item if the pasteboard cleared itself.
-    // The pasteboard clears itself after inactivity.
-    if (![pasteboard string] && ![pasteboard image]) {
+    // The pasteboard clears itself after inactivity. (Whether it has something does not need
+    // the user's leave; what it has does.)
+    if (![pasteboard hasStrings] && ![pasteboard hasImages]) {
         PasteboardItem* item = [[PasteboardManager sharedInstance] getLatestHistoryItem];
         if (!item) {
             return;
@@ -259,7 +301,11 @@ static void paste() {
  */
 static void load_preferences() {
     preferences = [[NSUserDefaults alloc] initWithSuiteName:[NSString stringWithFormat:@"/var/mobile/Library/Preferences/%@.plist", kPreferencesIdentifier]];
-    libSandy_applyProfile("Kayoko");
+    // libSandy lets sandboxed apps read the preferences; it is used when it is installed
+    // (it is not on every device, and Carryseed does not need it).
+    void *sandy = dlopen(ROOT_PATH("/usr/lib/libsandy.dylib"), RTLD_LAZY);
+    int (*applyProfile)(const char *) = sandy ? (int (*)(const char *))dlsym(sandy, "libSandy_applyProfile") : NULL;
+    if (applyProfile) applyProfile("Kayoko");
 
     [preferences registerDefaults:@{
         kPreferenceKeyEnabled: @(kPreferenceKeyEnabledDefaultValue),
@@ -328,6 +374,9 @@ __attribute((constructor)) static void initialize() {
         MSHookMessageEx(objc_getClass("UIPredictionViewController"), @selector(isVisibleForInputDelegate:inputViews:), (IMP)&override_UIPredictionViewController_isVisibleForInputDelegate_inputViews, (IMP *)nil);
         MSHookMessageEx(objc_getClass("UIKeyboardLayoutStar"), @selector(setKeyplaneName:), (IMP)&override_UIKeyboardLayoutStar_setKeyplaneName, (IMP *)&orig_UIKeyboardLayoutStar_setKeyplaneName);
         MSHookMessageEx(objc_getClass("UIPredictionViewController"), @selector(predictionView:didSelectCandidate:), (IMP)&override_UIPredictionViewController_predictionView_didSelectCandidate, (IMP *)&orig_UIPredictionViewController_predictionView_didSelectCandidate);
+        if ([objc_getClass("UIPredictionViewController") instancesRespondToSelector:@selector(hostedPredictionViewDidSelectCandidate:authenticationMessage:)]) {
+            MSHookMessageEx(objc_getClass("UIPredictionViewController"), @selector(hostedPredictionViewDidSelectCandidate:authenticationMessage:), (IMP)&override_UIPredictionViewController_hostedPredictionViewDidSelectCandidate_authenticationMessage, (IMP *)&orig_UIPredictionViewController_hostedPredictionViewDidSelectCandidate_authenticationMessage);
+        }
     } else if (pfActivationMethod == kActivationMethodDictationKey) {
         MSHookMessageEx(objc_getClass("UISystemKeyboardDockController"), @selector(dictationItemButtonWasPressed:withEvent:), (IMP)&override_UISystemKeyboardDockController_dictationItemButtonWasPressed_withEvent, nil);
         MSHookMessageEx(objc_getClass("UIKeyboardImpl"), @selector(shouldShowDictationKey), (IMP)&override_UIKeyboardImpl_shouldShowDictationKey, nil);
