@@ -1,6 +1,6 @@
 export ARCHS = arm64 arm64e
-ifeq ($(THEOS_PACKAGE_SCHEME), rootless)
-# Rootless builds use the iOS 16.5 SDK that Theos ships.
+ifneq ($(filter rootless roothide,$(THEOS_PACKAGE_SCHEME)),)
+# Rootless and RootHide builds use the iOS 16.5 SDK that Theos ships.
 export TARGET = iphone:clang:16.5:15.0
 else
 export TARGET = iphone:clang:14.4:14.0

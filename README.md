@@ -4,7 +4,7 @@
 
 This is [Modern Tweaks](https://mtweak.dev/)'s fork of **[kissalexandra/Kayoko (archived)](https://github.com/kissalexandra/Kayoko)**, by Alexandra Aurora Göttlicher. All credit for the tweak goes to its authors; this fork only makes it work on iOS 27. It was tried on iOS 27.2.1 in [Carryseed](https://carryseed.com/) on an iPhone 14 and an iPhone Duo.
 
-Get it from the package source **https://mtweak.dev/repo/** (rootless), or build it with Theos: `make package THEOS_PACKAGE_SCHEME=rootless FINALPACKAGE=1`. More: https://mtweak.dev/tweaks/kayoko/
+Get it from the package source **https://mtweak.dev/repo/** (rootless and RootHide), or build it with Theos: `make package THEOS_PACKAGE_SCHEME=rootless FINALPACKAGE=1`, or for RootHide with [RootHide's Theos](https://github.com/roothide/theos) and `THEOS_PACKAGE_SCHEME=roothide`. More: https://mtweak.dev/tweaks/kayoko/
 
 What this fork changes:
 
@@ -13,6 +13,7 @@ What this fork changes:
 - History, Copy and Paste show on the number keyboard of iOS 27 (the keyboard plane is now called `first-alternate`), and choosing a prediction-bar suggestion is followed on iOS 27 too.
 - Paste goes only to a focused text field of the app in front, so the panel no longer pastes into Spotlight by itself.
 - libSandy is optional; the history is kept in `/var/mobile/Library/codes.aurora.kayoko/` on rootless devices.
+- RootHide builds use the iOS 16.5 SDK too (`Makefile`).
 
 The license is the original's. Report problems with this build at https://github.com/moderntweaks/Kayoko/issues, not to the original authors.
 
